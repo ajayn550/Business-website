@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { TOUR_PACKAGES } from '../data/toursData';
+import { submitTourInquiry } from '../lib/supabase';
 
 export default function BookingModal({
   isOpen,
@@ -24,14 +25,18 @@ export default function BookingModal({
   const [selectedTour, setSelectedTour] = useState(initialTour || TOUR_PACKAGES[0]);
 
   // Form State
+  const [inquiryType, setInquiryType] = useState('tour');
   const [pickupCity, setPickupCity] = useState('Delhi NCR');
   const [stayTier, setStayTier] = useState('Boutique Mountain Stay');
   const [checkIn, setCheckIn] = useState('2026-12-18');
+  const [checkOut, setCheckOut] = useState('2026-12-23');
   const [guests, setGuests] = useState(4);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [confirmedRef, setConfirmedRef] = useState(null);
 
   useEffect(() => {
@@ -39,8 +44,10 @@ export default function BookingModal({
     setViewTab(initialMode || 'details');
     const tourToUse = initialTour || prefillData?.tour || TOUR_PACKAGES[0];
     setSelectedTour(tourToUse);
+    setInquiryType(prefillData?.mode || 'tour');
     setPickupCity(tourToUse.pickupCities?.[0] || 'Delhi NCR');
     if (prefillData?.checkIn) setCheckIn(prefillData.checkIn);
+    if (prefillData?.checkOut) setCheckOut(prefillData.checkOut);
     if (prefillData?.guests) setGuests(prefillData.guests);
     if (prefillData?.mode === 'cab') {
       setNotes(
@@ -53,6 +60,8 @@ export default function BookingModal({
     } else {
       setNotes('');
     }
+    setSubmitError('');
+    setSubmitting(false);
     setConfirmedRef(null);
   }, [isOpen, initialTour, prefillData, initialMode]);
 
@@ -68,24 +77,33 @@ export default function BookingModal({
   const unitPrice = selectedTour.pricePerPerson + tierExtra;
   const totalEstimate = unitPrice * guests;
 
-  const handleConfirmBooking = (e) => {
+  const handleConfirmBooking = async (e) => {
     e.preventDefault();
+    setSubmitError('');
+
+    if (phone.trim().length < 6) {
+      setSubmitError('Please enter a valid mobile or WhatsApp number.');
+      return;
+    }
+
     const refId = `HY-${Math.floor(100000 + Math.random() * 900000)}`;
     const newBooking = {
       id: refId,
+      inquiryType,
       tourId: selectedTour.id,
       tourTitle: selectedTour.title,
       state: selectedTour.state,
       image: selectedTour.image,
       checkIn,
+      checkOut,
       guests,
       pickupCity,
       stayTier,
       totalEstimate,
-      customerName: fullName,
-      phone,
-      email,
-      notes,
+      customerName: fullName.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      notes: notes.trim(),
       status: 'Inquiry Sent (Pending Call Verification)',
       createdAt: new Date().toLocaleDateString('en-IN', {
         day: 'numeric',
@@ -93,9 +111,18 @@ export default function BookingModal({
         year: 'numeric',
       }),
     };
-    onSaveBooking(newBooking);
-    setConfirmedRef(newBooking);
-    setViewTab('confirmed');
+
+    try {
+      setSubmitting(true);
+      await submitTourInquiry(newBooking);
+      onSaveBooking(newBooking);
+      setConfirmedRef(newBooking);
+      setViewTab('confirmed');
+    } catch (err) {
+      setSubmitError(err.message || 'Could not submit inquiry. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -447,11 +474,18 @@ export default function BookingModal({
                     </div>
                   </div>
 
+                  {submitError && (
+                    <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                      {submitError}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    className="mt-6 w-full rounded-full bg-[#121518] py-3.5 text-sm font-semibold text-white transition hover:bg-[#23282f] cursor-pointer"
+                    disabled={submitting}
+                    className="mt-6 w-full rounded-full bg-[#121518] py-3.5 text-sm font-semibold text-white transition hover:bg-[#23282f] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
-                    Send Inquiry
+                    {submitting ? 'Sending Inquiry...' : 'Send Inquiry'}
                   </button>
                   <p className="mt-3 text-center text-[11px] text-[#646B73]">
                     Zero instant charge. Our Shimla specialist confirms hotel &amp; cab

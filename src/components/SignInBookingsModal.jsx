@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, BookmarkCheck, User, Trash2, Calendar, MapPin } from 'lucide-react';
+import { submitTravelerSignIn } from '../lib/supabase';
 
 export default function SignInBookingsModal({
   isOpen,
@@ -14,17 +15,36 @@ export default function SignInBookingsModal({
   const [tab, setTab] = useState(initialTab);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   React.useEffect(() => {
-    if (isOpen) setTab(initialTab);
+    if (isOpen) {
+      setTab(initialTab);
+      setAuthError('');
+    }
   }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
-    onSignIn({ name: name.trim(), phone: phone.trim() });
-    setTab('bookings');
+    setAuthError('');
+    if (phone.trim().length < 6) {
+      setAuthError('Please enter a valid mobile number.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await submitTravelerSignIn({ name: name.trim(), phone: phone.trim() });
+      onSignIn({ name: name.trim(), phone: phone.trim() });
+      setTab('bookings');
+    } catch (err) {
+      setAuthError(err.message || 'Could not sign in right now. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -126,11 +146,17 @@ export default function SignInBookingsModal({
                       className="w-full rounded-xl border border-[#E6E8EB] bg-[#FAFAFB] px-3.5 py-2.5 text-sm focus:border-[#121518] focus:bg-white focus:outline-none"
                     />
                   </div>
+                  {authError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700">
+                      {authError}
+                    </div>
+                  )}
                   <button
                     type="submit"
-                    className="w-full rounded-full bg-[#121518] py-3 text-sm font-semibold text-white hover:bg-[#23282f] cursor-pointer"
+                    disabled={submitting}
+                    className="w-full rounded-full bg-[#121518] py-3 text-sm font-semibold text-white hover:bg-[#23282f] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
-                    Continue
+                    {submitting ? 'Saving...' : 'Continue'}
                   </button>
                 </form>
               )}

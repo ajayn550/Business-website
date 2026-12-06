@@ -1,15 +1,32 @@
 import React, { useState } from 'react';
 import { Mountain, MapPin, Phone, Mail, CheckCircle2 } from 'lucide-react';
+import { submitCallbackRequest } from '../lib/supabase';
 
 export default function Footer() {
   const [callbackPhone, setCallbackPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleCallback = (e) => {
+  const handleCallback = async (e) => {
     e.preventDefault();
-    if (!callbackPhone.trim()) return;
-    setSubmitted(true);
-    setCallbackPhone('');
+    const cleaned = callbackPhone.trim();
+    if (cleaned.length < 6) {
+      setErrorMsg('Please enter a valid phone or WhatsApp number.');
+      return;
+    }
+
+    try {
+      setErrorMsg('');
+      setSubmitting(true);
+      await submitCallbackRequest(cleaned);
+      setSubmitted(true);
+      setCallbackPhone('');
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not save request. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -129,21 +146,25 @@ export default function Footer() {
                   <span>Request received! Our Shimla trip advisor will reach out shortly.</span>
                 </div>
               ) : (
-                <form onSubmit={handleCallback} className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                  <input
-                    type="tel"
-                    required
-                    value={callbackPhone}
-                    onChange={(e) => setCallbackPhone(e.target.value)}
-                    placeholder="+91 98XXX XXXXX"
-                    className="w-full rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="shrink-0 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#121518] transition hover:bg-amber-50 cursor-pointer"
-                  >
-                    Call Me
-                  </button>
+                <form onSubmit={handleCallback} className="mt-4 space-y-2">
+                  <div className="flex flex-col gap-2.5 sm:flex-row">
+                    <input
+                      type="tel"
+                      required
+                      value={callbackPhone}
+                      onChange={(e) => setCallbackPhone(e.target.value)}
+                      placeholder="+91 98XXX XXXXX"
+                      className="w-full rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="shrink-0 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#121518] transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                    >
+                      {submitting ? 'Sending...' : 'Call Me'}
+                    </button>
+                  </div>
+                  {errorMsg && <p className="text-xs text-red-300">{errorMsg}</p>}
                 </form>
               )}
             </div>
